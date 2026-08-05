@@ -26,6 +26,11 @@ func main() {
 
 	defer panichandle()
 
+	db , err := database.Pgdbinit()
+	errorhandle(err)
+
+	defer db.Close()
+
 	var newdb database.Usersdbstr
 	newdb.Dbinit()
 
@@ -34,7 +39,7 @@ func main() {
 	router.Router(newhandler)
 	
 	fmt.Println("server started at :4000")
-	err:=http.ListenAndServe(":4000",nil)
+	err=http.ListenAndServe(":4000",nil)
 	errorhandle(err)
 	
 

@@ -1,1 +1,7 @@
 # Rest API
+
+### v1 
+- at first i build this with in memory, i used map[] for storing users
+- also tested concurrency, its working by using client/main.go
+
+
