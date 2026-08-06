@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"crudAPI/internal/migratefunc"
 )
 
 func errorhandle(err error){
@@ -28,8 +29,13 @@ func main() {
 
 	db , err := database.Pgdbinit()
 	errorhandle(err)
+	fmt.Println("successfully connected to db")
 
 	defer db.Close()
+
+	err = migratefunc.Runmigrations(db)
+	errorhandle(err)
+	fmt.Println("migration successfull")
 
 	var newdb database.Usersdbstr
 	newdb.Dbinit()

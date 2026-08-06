@@ -43,7 +43,6 @@ func Pgdbinit()(*sql.DB,error){
 		return nil,err
 	}
 
-	fmt.Println("successfully connected to db")
 	return db,nil
 
 }
