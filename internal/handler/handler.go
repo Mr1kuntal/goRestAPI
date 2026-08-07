@@ -1,9 +1,10 @@
 package handler
 
 import (
-	"crudAPI/internal/database"
 	"crudAPI/internal/dto"
-	"crudAPI/internal/model"
+	"errors"
+	"crudAPI/internal/service"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,10 +13,10 @@ import (
 )
 
 type Handler struct {
-	db *database.Usersdbstr
+	db *sql.DB
 }
 
-func NewHandler(data *database.Usersdbstr) *Handler {
+func NewHandler(data *sql.DB) *Handler {
 	return &Handler{
 		db : data,
 	}
@@ -30,15 +31,12 @@ func writeError(w http.ResponseWriter, msg string,status int) {
 
 func (h *Handler) GetUsers(w http.ResponseWriter,r *http.Request) {
 
-	// snapshot := make([]model.User,0,len(h.db.Usersdb))
-	// not here because i am reading len of db which is shared resource , so it should be inside lock
 
-	h.db.Mu.RLock()
-	snapshot := make([]model.User,0,len(h.db.Usersdb))
-	for _,val:= range h.db.Usersdb {
-		snapshot = append(snapshot, val)
+	snapshot,err := service.UserGetService(r.Context(),h.db)
+	if err!=nil{
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	h.db.Mu.RUnlock()
 
 	w.Header().Set("Content-Type", "application/json")
 
@@ -62,11 +60,13 @@ func (h *Handler) GetUserbyid(w http.ResponseWriter,r *http.Request) {
 		return
 	}
 
-	h.db.Mu.RLock()
-	tempuser, ok := h.db.Usersdb[id]
-	h.db.Mu.RUnlock()
-	if !ok {
+	tempuser , err := service.UserGetServiceId(r.Context(),h.db,id)
+	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "user not found", http.StatusNotFound)
+		return
+	}
+	if err!=nil{
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -101,21 +101,16 @@ func (h *Handler) CreateUsers(w http.ResponseWriter,r *http.Request){
 		http.Error(w, "hobbies required", http.StatusBadRequest)
 		return
 	}
+	
 
-	h.db.Mu.Lock()
-	id := h.db.NextID
-	h.db.NextID++
-	tempuser := model.User{
-		ID:       id,
-		Username: req.Username,
-		Age:      req.Age,
-		Hobbies:  req.Hobbies,
+	id , tempuser , err := service.UserCreation(r.Context(),h.db,req)
+	if err !=nil{
+		http.Error(w,err.Error(),http.StatusInternalServerError)
+		return
 	}
-	h.db.Usersdb[id] = tempuser
-	h.db.Mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Location",fmt.Sprintf("/users/%d",id))
+	w.Header().Set("Location",fmt.Sprintf("/users/%v",id))
 	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(tempuser); err != nil {
 		http.Error(w, "failed to encode response", http.StatusInternalServerError)
@@ -125,6 +120,8 @@ func (h *Handler) CreateUsers(w http.ResponseWriter,r *http.Request){
 }
 
 func (h *Handler) UpdateUser(w http.ResponseWriter,r *http.Request){
+	// i implemented patch not put , patch means replacing required fields , put means replacing all fields
+
 	idstr := r.PathValue("id")
 	id,err := strconv.Atoi(idstr);
 	if err!=nil{
@@ -161,25 +158,20 @@ func (h *Handler) UpdateUser(w http.ResponseWriter,r *http.Request){
 		}
 	}
 
-	h.db.Mu.Lock()
-	tempuser,ok:= h.db.Usersdb[id]
-	if !ok {
-		h.db.Mu.Unlock()
-		http.Error(w,"user not found",http.StatusNotFound)
+	err = service.UserUpdateService(r.Context(),h.db,id,req)
+	if err!=nil{
+		if err.Error()=="user not found"{
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if req.Username!= nil{tempuser.Username = *req.Username} 
-	if req.Age!=nil{tempuser.Age=*req.Age}
-	if req.Hobbies!=nil{tempuser.Hobbies=*req.Hobbies}
-	h.db.Usersdb[id]=tempuser
-	h.db.Mu.Unlock()
-
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(tempuser); err != nil {
+	
+	text:= []byte("user updated")
+	if _ , err := w.Write(text); err != nil{
 		http.Error(w, "failed to encode response", http.StatusInternalServerError)
-		return
 	}
-
 }
 
 func (h *Handler) DeleteUser(w http.ResponseWriter,r *http.Request){
@@ -189,15 +181,16 @@ func (h *Handler) DeleteUser(w http.ResponseWriter,r *http.Request){
 		http.Error(w,"invalid id",http.StatusBadRequest)
 		return
 	}
-	h.db.Mu.Lock()
-	_ , ok := h.db.Usersdb[id]
-	if !ok {
-		h.db.Mu.Unlock()
-		http.Error(w, "user not found", http.StatusNotFound)
+
+	err = service.UserDeleteService(r.Context(),h.db,id)
+	if err!=nil{
+		if err.Error()=="user not found"{
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	delete(h.db.Usersdb,id)
-	h.db.Mu.Unlock()
 	
 	w.WriteHeader(http.StatusNoContent)
 	

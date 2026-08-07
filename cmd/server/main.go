@@ -37,10 +37,10 @@ func main() {
 	errorhandle(err)
 	fmt.Println("migration successfull")
 
-	var newdb database.Usersdbstr
-	newdb.Dbinit()
+	// var newdb database.Usersdbstr
+	// newdb.Dbinit()
 
-	newhandler := handler.NewHandler(&newdb)
+	newhandler := handler.NewHandler(db)
 
 	router.Router(newhandler)
 	
