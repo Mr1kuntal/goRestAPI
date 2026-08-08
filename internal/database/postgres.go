@@ -32,7 +32,16 @@ func Pgdbinit()(*sql.DB,error){
 		return nil,err
 	}
 
-	// defer db.Close()
+	db.SetMaxOpenConns(10)
+	db.SetMaxIdleConns(5)
+
+	db.SetConnMaxLifetime(
+		30 * time.Minute,
+	)
+
+	db.SetConnMaxIdleTime(
+		5 * time.Minute,
+	)
 
 	ctx , cancel := context.WithTimeout(context.Background(),time.Second*5)
 	defer cancel()
@@ -40,8 +49,10 @@ func Pgdbinit()(*sql.DB,error){
 	err = db.PingContext(ctx)
 
 	if err != nil{
+		db.Close()
 		return nil,err
 	}
+
 
 	return db,nil
 

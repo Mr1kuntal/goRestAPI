@@ -5,6 +5,7 @@ import (
 	"crudAPI/internal/dto"
 	"crudAPI/internal/model"
 	"database/sql"
+	// "time"
 
 	// "database/sql"
 	"errors"
@@ -58,6 +59,7 @@ func (p *postgresdb) UserCreation(ctx context.Context, req dto.CreateUser) (int,
 }
 
 func (p *postgresdb) UserGetService(ctx context.Context) ([]model.User, error) {
+	// time.Sleep(time.Second*10) // used this for testing gracefull shutdown 
 	// var snapshot []model.User
 	snapshot := make([]model.User, 0)
 

@@ -1,14 +1,20 @@
 package main
 
 import (
+	"context"
 	"crudAPI/internal/database"
 	"crudAPI/internal/handler"
 	"crudAPI/internal/migratefunc"
 	"crudAPI/internal/router"
 	"crudAPI/internal/service"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"os/signal"
 	"runtime/debug"
+	"syscall"
+	"time"
 )
 
 func errorhandle(err error){
@@ -43,11 +49,45 @@ func main() {
 	newhandler := handler.NewHandler(newdb)
 
 	router.Router(newhandler)
+
+
+	server := http.Server{
+		Addr: ":4000",
+		Handler: nil,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20, // 1 MB
+	}
+	go func(){
+		fmt.Println("server started at :4000")
+		err := server.ListenAndServe()
+		if err!=nil && !errors.Is(err,http.ErrServerClosed){
+			panic(err)
+		}
+	}()
+
+	ctx , stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+	<- ctx.Done()
 	
-	fmt.Println("server started at :4000")
-	err=http.ListenAndServe(":4000",nil)
+	fmt.Println("server started closing...")
+
+	shutdownCtx , cancel := context.WithTimeout(context.Background(),time.Second*20)
+	defer cancel()
+
+	err = server.Shutdown(shutdownCtx)
 	errorhandle(err)
-	
+
+	err = dbinit.Close()
+	errorhandle(err)
+
+	fmt.Println("shutdown complete")
 
 	
 }

@@ -8,3 +8,6 @@
 - added postgres db
 - added migrations file
 - added db interface , so that any db can be used
+- added gracefull shutdown
+- added http.server
+- configured postgres connection pool
