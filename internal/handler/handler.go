@@ -1,24 +1,34 @@
 package handler
 
 import (
+	"context"
 	"crudAPI/internal/dto"
-	"errors"
-	"crudAPI/internal/service"
+	"crudAPI/internal/model"
+	// "crudAPI/internal/service"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 )
 
-type Handler struct {
-	db *sql.DB
+type dbinterface interface{
+	UserCreation(ctx context.Context, req dto.CreateUser) (int, model.User, error)
+	UserGetService(ctx context.Context) ([]model.User, error)
+	UserGetServiceId(ctx context.Context, id int) (model.User, error)
+	UserUpdateService(ctx context.Context, id int, req dto.UpdateUserRequest) (error)
+	UserDeleteService(ctx context.Context, id int) (error)
 }
 
-func NewHandler(data *sql.DB) *Handler {
+type Handler struct {
+	db dbinterface
+}
+
+func NewHandler(db dbinterface) *Handler {
 	return &Handler{
-		db : data,
+		db : db,
 	}
 }
 
@@ -32,7 +42,7 @@ func writeError(w http.ResponseWriter, msg string,status int) {
 func (h *Handler) GetUsers(w http.ResponseWriter,r *http.Request) {
 
 
-	snapshot,err := service.UserGetService(r.Context(),h.db)
+	snapshot,err := h.db.UserGetService(r.Context())
 	if err!=nil{
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -60,7 +70,7 @@ func (h *Handler) GetUserbyid(w http.ResponseWriter,r *http.Request) {
 		return
 	}
 
-	tempuser , err := service.UserGetServiceId(r.Context(),h.db,id)
+	tempuser , err := h.db.UserGetServiceId(r.Context(),id)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "user not found", http.StatusNotFound)
 		return
@@ -103,7 +113,7 @@ func (h *Handler) CreateUsers(w http.ResponseWriter,r *http.Request){
 	}
 	
 
-	id , tempuser , err := service.UserCreation(r.Context(),h.db,req)
+	id , tempuser , err := h.db.UserCreation(r.Context(),req)
 	if err !=nil{
 		http.Error(w,err.Error(),http.StatusInternalServerError)
 		return
@@ -158,7 +168,7 @@ func (h *Handler) UpdateUser(w http.ResponseWriter,r *http.Request){
 		}
 	}
 
-	err = service.UserUpdateService(r.Context(),h.db,id,req)
+	err = h.db.UserUpdateService(r.Context(),id,req)
 	if err!=nil{
 		if err.Error()=="user not found"{
 			http.Error(w, err.Error(), http.StatusNotFound)
@@ -182,7 +192,7 @@ func (h *Handler) DeleteUser(w http.ResponseWriter,r *http.Request){
 		return
 	}
 
-	err = service.UserDeleteService(r.Context(),h.db,id)
+	err = h.db.UserDeleteService(r.Context(),id)
 	if err!=nil{
 		if err.Error()=="user not found"{
 			http.Error(w, err.Error(), http.StatusNotFound)

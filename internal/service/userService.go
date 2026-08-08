@@ -5,6 +5,8 @@ import (
 	"crudAPI/internal/dto"
 	"crudAPI/internal/model"
 	"database/sql"
+
+	// "database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,9 +14,19 @@ import (
 	"github.com/lib/pq"
 )
 
-func UserCreation(ctx context.Context, db *sql.DB, req dto.CreateUser) (int, model.User, error) {
+type postgresdb struct {
+	db *sql.DB
+}
 
-	tx, err := db.BeginTx(ctx, nil)
+func Newpostgresdb(db *sql.DB) *postgresdb {
+	return &postgresdb{
+		db : db,
+	}
+}
+
+func (p *postgresdb) UserCreation(ctx context.Context, req dto.CreateUser) (int, model.User, error) {
+
+	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 1, model.User{}, err
 	}
@@ -45,11 +57,11 @@ func UserCreation(ctx context.Context, db *sql.DB, req dto.CreateUser) (int, mod
 	return tempuser.ID, tempuser, nil
 }
 
-func UserGetService(ctx context.Context, db *sql.DB) ([]model.User, error) {
+func (p *postgresdb) UserGetService(ctx context.Context) ([]model.User, error) {
 	// var snapshot []model.User
 	snapshot := make([]model.User, 0)
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return snapshot, err
 	}
@@ -87,9 +99,9 @@ func UserGetService(ctx context.Context, db *sql.DB) ([]model.User, error) {
 
 }
 
-func UserGetServiceId(ctx context.Context, db *sql.DB, id int) (model.User, error) {
+func (p *postgresdb) UserGetServiceId(ctx context.Context, id int) (model.User, error) {
 	var tempuser model.User
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.User{}, err
 	}
@@ -113,9 +125,9 @@ func UserGetServiceId(ctx context.Context, db *sql.DB, id int) (model.User, erro
 	return tempuser, nil
 }
 
-func UserUpdateService(ctx context.Context, db *sql.DB, id int, req dto.UpdateUserRequest) error {
+func (p *postgresdb) UserUpdateService(ctx context.Context, id int, req dto.UpdateUserRequest) (error) {
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -168,8 +180,8 @@ func UserUpdateService(ctx context.Context, db *sql.DB, id int, req dto.UpdateUs
 	return tx.Commit()
 }
 
-func UserDeleteService(ctx context.Context, db *sql.DB, id int) (error){
-	tx , err := db.BeginTx(ctx,nil)
+func (p *postgresdb) UserDeleteService(ctx context.Context, id int) (error) {
+	tx , err := p.db.BeginTx(ctx,nil)
 	if err!=nil{
 		return err
 	}

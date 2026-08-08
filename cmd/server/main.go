@@ -3,11 +3,12 @@ package main
 import (
 	"crudAPI/internal/database"
 	"crudAPI/internal/handler"
+	"crudAPI/internal/migratefunc"
 	"crudAPI/internal/router"
+	"crudAPI/internal/service"
 	"fmt"
 	"net/http"
 	"runtime/debug"
-	"crudAPI/internal/migratefunc"
 )
 
 func errorhandle(err error){
@@ -27,20 +28,19 @@ func main() {
 
 	defer panichandle()
 
-	db , err := database.Pgdbinit()
+	dbinit , err := database.Pgdbinit()
 	errorhandle(err)
 	fmt.Println("successfully connected to db")
 
-	defer db.Close()
+	defer dbinit.Close()
 
-	err = migratefunc.Runmigrations(db)
+	err = migratefunc.Runmigrations(dbinit)
 	errorhandle(err)
 	fmt.Println("migration successfull")
 
-	// var newdb database.Usersdbstr
-	// newdb.Dbinit()
+	newdb := service.Newpostgresdb(dbinit)
 
-	newhandler := handler.NewHandler(db)
+	newhandler := handler.NewHandler(newdb)
 
 	router.Router(newhandler)
 	

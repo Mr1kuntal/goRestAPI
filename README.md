@@ -7,3 +7,4 @@
 ### v2
 - added postgres db
 - added migrations file
+- added db interface , so that any db can be used
