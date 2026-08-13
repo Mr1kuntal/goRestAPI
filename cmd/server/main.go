@@ -4,6 +4,7 @@ import (
 	"context"
 	"crudAPI/internal/database"
 	"crudAPI/internal/handler"
+	"crudAPI/internal/middleware"
 	"crudAPI/internal/migratefunc"
 	"crudAPI/internal/router"
 	"crudAPI/internal/service"
@@ -26,18 +27,21 @@ func panichandle(){
 	r := recover()
 	if r!=nil {
 		fmt.Println("error : ",r)
+		// log.Fatal(r)
 		debug.PrintStack()
 	}
 }
 
 func main() {
-
+	
 	defer panichandle()
+
+	logfile := middleware.LoggingInit()
+	defer logfile.Close()
 
 	dbinit , err := database.Pgdbinit()
 	errorhandle(err)
 	fmt.Println("successfully connected to db")
-
 	defer dbinit.Close()
 
 	err = migratefunc.Runmigrations(dbinit)
@@ -48,23 +52,36 @@ func main() {
 
 	newhandler := handler.NewHandler(newdb)
 
-	router.Router(newhandler)
+	newmux := router.Router(newhandler)
+
+	rl := middleware.NewRatelimiter(5,time.Second*10)
+
+	customHandler := middleware.Chain(
+		newmux,
+		middleware.Recovery,
+		middleware.CORS,
+		middleware.RequestID,
+		middleware.Logging,
+		middleware.RateLimit(rl),
+	)
 
 
 	server := http.Server{
 		Addr: ":4000",
-		Handler: nil,
+		Handler: customHandler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20, // 1 MB
 	}
+	servererrchan := make(chan error,1)
 	go func(){
 		fmt.Println("server started at :4000")
 		err := server.ListenAndServe()
 		if err!=nil && !errors.Is(err,http.ErrServerClosed){
-			panic(err)
+			// panic(err)
+			servererrchan <- err
 		}
 	}()
 
@@ -74,9 +91,13 @@ func main() {
 		syscall.SIGTERM,
 	)
 	defer stop()
-	<- ctx.Done()
-	
-	fmt.Println("server started closing...")
+
+	select {
+	case <-ctx.Done():
+		fmt.Println("server started closing...")
+	case err:= <- servererrchan :
+		panic(err)
+	}
 
 	shutdownCtx , cancel := context.WithTimeout(context.Background(),time.Second*20)
 	defer cancel()

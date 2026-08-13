@@ -11,3 +11,4 @@
 - added gracefull shutdown
 - added http.server
 - configured postgres connection pool
+- added middleware Recovery, CORS, RequestId, Logging, Ratelimiter

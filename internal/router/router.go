@@ -6,12 +6,17 @@ import (
 )
 
 
-func Router(h *handler.Handler) {
-	http.HandleFunc("GET /users",h.GetUsers)
-	http.HandleFunc("GET /users/{id}",h.GetUserbyid)
-	http.HandleFunc("POST /users",h.CreateUsers)
-	http.HandleFunc("PATCH /users/{id}", h.UpdateUser)
-	http.HandleFunc("DELETE /users/{id}", h.DeleteUser)
+
+func Router(h *handler.Handler) *http.ServeMux {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /users",h.GetUsers)
+	mux.HandleFunc("GET /users/{id}",h.GetUserbyid)
+	mux.HandleFunc("POST /users",h.CreateUsers)
+	mux.HandleFunc("PATCH /users/{id}", h.UpdateUser)
+	mux.HandleFunc("DELETE /users/{id}", h.DeleteUser)
+
+	return mux
 }
 
 
