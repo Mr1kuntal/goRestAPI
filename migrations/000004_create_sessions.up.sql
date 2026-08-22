@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS sessions (
+    ID TEXT PRIMARY KEY,
+    Account_id INT NOT NULL REFERENCES accounts(ID) ON DELETE CASCADE,
+    Email TEXT NOT NULL,
+    Role TEXT NOT NULL,
+    Expires_at TIMESTAMP NOT NULL
+);

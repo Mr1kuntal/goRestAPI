@@ -8,6 +8,7 @@ import (
 	"crudAPI/internal/migratefunc"
 	"crudAPI/internal/router"
 	"crudAPI/internal/service"
+	"crudAPI/internal/session"
 	"errors"
 	"fmt"
 	"net/http"
@@ -50,9 +51,11 @@ func main() {
 
 	newdb := service.Newpostgresdb(dbinit)
 
-	newhandler := handler.NewHandler(newdb)
+	sm := session.NewManager(dbinit, 24*time.Hour)
 
-	newmux := router.Router(newhandler)
+	newhandler := handler.NewHandler(newdb, sm)
+
+	newmux := router.Router(newhandler, sm)
 
 	rl := middleware.NewRatelimiter(5,time.Second*10)
 

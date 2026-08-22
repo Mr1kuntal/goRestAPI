@@ -4,6 +4,8 @@ import (
 	"context"
 	"crudAPI/internal/dto"
 	"crudAPI/internal/model"
+	"crudAPI/internal/session"
+
 	// "crudAPI/internal/service"
 	"database/sql"
 	"encoding/json"
@@ -14,22 +16,23 @@ import (
 	"strings"
 )
 
-type dbinterface interface{
+type dbinterface interface {
 	UserCreation(ctx context.Context, req dto.CreateUser) (int, model.User, error)
 	UserGetService(ctx context.Context) ([]model.User, error)
 	UserGetServiceId(ctx context.Context, id int) (model.User, error)
-	UserUpdateService(ctx context.Context, id int, req dto.UpdateUserRequest) (error)
-	UserDeleteService(ctx context.Context, id int) (error)
+	UserUpdateService(ctx context.Context, id int, req dto.UpdateUserRequest) error
+	UserDeleteService(ctx context.Context, id int) error
+	AccountSignup(ctx context.Context, req dto.SignupRequest) (model.Account, error)
+	AccountGetByEmail(ctx context.Context, email string) (model.Account, error)
 }
 
 type Handler struct {
-	db dbinterface
+	db       dbinterface
+	sessions *session.Manager
 }
 
-func NewHandler(db dbinterface) *Handler {
-	return &Handler{
-		db : db,
-	}
+func NewHandler(db dbinterface, sessions *session.Manager) *Handler {
+	return &Handler{db: db, sessions: sessions}
 }
 
 
@@ -205,3 +208,4 @@ func (h *Handler) DeleteUser(w http.ResponseWriter,r *http.Request){
 	w.WriteHeader(http.StatusNoContent)
 	
 }
+
