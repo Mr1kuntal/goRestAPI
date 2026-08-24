@@ -13,7 +13,11 @@ const sessionContextKey contextKey = "session"
 
 const SessionCookieName = "session_id"
 
-func Authentication(sm *session.Manager) func(http.Handler) http.Handler {
+type sessionGetter interface {
+	Get(ctx context.Context, id string) (session.Session, error)
+}
+
+func Authentication(sm sessionGetter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie(SessionCookieName)

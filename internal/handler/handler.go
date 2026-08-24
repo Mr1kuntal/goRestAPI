@@ -26,12 +26,19 @@ type dbinterface interface {
 	AccountGetByEmail(ctx context.Context, email string) (model.Account, error)
 }
 
-type Handler struct {
-	db       dbinterface
-	sessions *session.Manager
+type sessioninterface interface {
+	Create(ctx context.Context, accountID int, email, role string) (string, error)
+	Get(ctx context.Context, id string) (session.Session, error)
+	Delete(ctx context.Context, id string) error
+	
 }
 
-func NewHandler(db dbinterface, sessions *session.Manager) *Handler {
+type Handler struct {
+	db       dbinterface
+	sessions sessioninterface
+}
+
+func NewHandler(db dbinterface, sessions sessioninterface) *Handler {
 	return &Handler{db: db, sessions: sessions}
 }
 
