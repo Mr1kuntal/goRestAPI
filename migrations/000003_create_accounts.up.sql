@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS accounts (
+    ID SERIAL PRIMARY KEY,
+    Email TEXT NOT NULL UNIQUE,
+    Password_hash TEXT NOT NULL,
+    Role TEXT NOT NULL DEFAULT 'user'
+);

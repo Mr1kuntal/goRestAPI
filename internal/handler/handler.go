@@ -4,6 +4,8 @@ import (
 	"context"
 	"crudAPI/internal/dto"
 	"crudAPI/internal/model"
+	"time"
+
 	// "crudAPI/internal/service"
 	"database/sql"
 	"encoding/json"
@@ -20,16 +22,32 @@ type dbinterface interface{
 	UserGetServiceId(ctx context.Context, id int) (model.User, error)
 	UserUpdateService(ctx context.Context, id int, req dto.UpdateUserRequest) (error)
 	UserDeleteService(ctx context.Context, id int) (error)
+	AccountSignup(ctx context.Context, req dto.SignupRequest) (model.Account, error)
+	AccountGetByEmail(ctx context.Context, email string) (model.Account, error)
+	AccountGetByID(ctx context.Context, id int) (model.Account, error)
+}
+
+// tokeninterface is the slice of token.Manager the handler needs — issuing
+// access tokens. Parsing/validating happens in the middleware, not here.
+type tokeninterface interface {
+	GenerateAccessToken(accountID int, email, role string) (string, time.Time, error)
+}
+
+// refreshtokeninterface is the slice of refreshtoken.Manager the handler needs.
+type refreshtokeninterface interface {
+	Create(ctx context.Context, accountID int) (string, error)
+	Rotate(ctx context.Context, presentedToken string) (newToken string, accountID int, err error)
+	Revoke(ctx context.Context, presentedToken string) error
 }
 
 type Handler struct {
-	db dbinterface
+	db            dbinterface
+	tokens        tokeninterface
+	refreshTokens refreshtokeninterface
 }
 
-func NewHandler(db dbinterface) *Handler {
-	return &Handler{
-		db : db,
-	}
+func NewHandler(db dbinterface, tokens tokeninterface, refreshTokens refreshtokeninterface) *Handler {
+	return &Handler{db: db, tokens: tokens, refreshTokens: refreshTokens}
 }
 
 

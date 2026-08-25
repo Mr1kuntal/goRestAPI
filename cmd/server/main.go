@@ -6,8 +6,10 @@ import (
 	"crudAPI/internal/handler"
 	"crudAPI/internal/middleware"
 	"crudAPI/internal/migratefunc"
+	"crudAPI/internal/refreshtoken"
 	"crudAPI/internal/router"
 	"crudAPI/internal/service"
+	"crudAPI/internal/token"
 	"errors"
 	"fmt"
 	"net/http"
@@ -50,9 +52,18 @@ func main() {
 
 	newdb := service.Newpostgresdb(dbinit)
 
-	newhandler := handler.NewHandler(newdb)
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < 32 {
+		panic("JWT_SECRET must be set (in .env) and at least 32 characters")
+	}
+	tm := token.NewManager([]byte(jwtSecret), "crudAPI", 15*time.Minute)
+	rtm := refreshtoken.NewManager(dbinit, 30*24*time.Hour)
 
-	newmux := router.Router(newhandler)
+
+	newhandler := handler.NewHandler(newdb, tm, rtm)
+
+	newmux := router.Router(newhandler, tm)
+
 
 	rl := middleware.NewRatelimiter(5,time.Second*10)
 
