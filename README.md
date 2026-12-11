@@ -17,3 +17,14 @@
 
 ### v4
 - added jwt based athentication and authorization
+
+### Cookie authentication
+
+Access and refresh tokens are HttpOnly cookies; API clients must send requests
+with credentials enabled. The access cookie expires after 15 minutes and the
+refresh cookie is rotated on `POST /auth/refresh`. No token is returned in JSON.
+The server listens on `http://localhost:8080`.
+
+Set `FRONTEND_ORIGIN` to the exact React origin. Production must set
+`APP_ENV=production` (which forces secure cookies) and use HTTPS. State-changing
+requests are origin-checked to mitigate CSRF.

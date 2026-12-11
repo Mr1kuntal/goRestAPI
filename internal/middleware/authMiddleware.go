@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 )
 
 const claimsContextKey contextKey = "claims"
+const accessCookieName = "access_token"
 
 // accessTokenParser is the slice of token.Manager this middleware needs —
 // depending on an interface (not the concrete *token.Manager) keeps it
@@ -18,25 +18,18 @@ type accessTokenParser interface {
 	ParseAccessToken(tokenString string) (*token.Claims, error)
 }
 
-// Authentication replaces the old session-cookie version. It expects
-// "Authorization: Bearer <access_token>", validates it, and stores the
+// Authentication validates the HttpOnly access-token cookie and stores the
 // parsed claims in the request context for downstream handlers.
 func Authentication(tm accessTokenParser) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			header := r.Header.Get("Authorization")
-			if header == "" {
+			cookie, err := r.Cookie(accessCookieName)
+			if err != nil || cookie.Value == "" {
 				writeStatus(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
 
-			parts := strings.SplitN(header, " ", 2)
-			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
-				writeStatus(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
-
-			claims, err := tm.ParseAccessToken(parts[1])
+			claims, err := tm.ParseAccessToken(cookie.Value)
 			if err != nil {
 				if errors.Is(err, token.ErrInvalidToken) {
 					writeStatus(w, http.StatusUnauthorized, "unauthorized")

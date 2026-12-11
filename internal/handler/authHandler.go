@@ -8,12 +8,17 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-const refreshCookieName = "refresh_token"
+const (
+	accessCookieName  = "access_token"
+	refreshCookieName = "refresh_token"
+)
 
 // refreshCookiePath scopes the cookie so the browser only ever sends it to
 // auth endpoints, not to every request in the app.
@@ -23,35 +28,104 @@ const refreshCookiePath = "/auth"
 // refreshtoken.NewManager in cmd/server/main.go.
 const refreshCookieMaxAge = 30 * 24 * time.Hour
 
-func setRefreshCookie(w http.ResponseWriter, tok string) {
+func cookieSecure() bool {
+	return strings.EqualFold(os.Getenv("COOKIE_SECURE"), "true") || strings.EqualFold(os.Getenv("APP_ENV"), "production")
+}
+
+func cookieSameSite() http.SameSite {
+	switch strings.ToLower(os.Getenv("COOKIE_SAME_SITE")) {
+	case "strict":
+		return http.SameSiteStrictMode
+	case "none":
+		return http.SameSiteNoneMode
+	default:
+		return http.SameSiteLaxMode
+	}
+}
+
+func setAccessCookie(w http.ResponseWriter, tok string, expiresAt time.Time) {
+	maxAge := int(time.Until(expiresAt).Seconds())
+	if maxAge < 1 {
+		maxAge = 1
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     accessCookieName,
+		Value:    tok,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   cookieSecure(),
+		SameSite: cookieSameSite(),
+		MaxAge:   maxAge,
+		Expires:  expiresAt},
+	)
+}
+
+func clearAccessCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     accessCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   cookieSecure(),
+		SameSite: cookieSameSite(),
+		MaxAge:   -1,
+		Expires:  time.Unix(1, 0)},
+	)
+}
+
+func setRefreshCookieWithPolicy(w http.ResponseWriter, tok string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    tok,
 		Path:     refreshCookiePath,
 		HttpOnly: true,
-		Secure:   false, // false only for local http testing — flip true in production
-		SameSite: http.SameSiteLaxMode,
+		Secure:   cookieSecure(),
+		SameSite: cookieSameSite(),
 		MaxAge:   int(refreshCookieMaxAge.Seconds()),
-	})
+		Expires:  time.Now().Add(refreshCookieMaxAge)},
+	)
 }
 
-func clearRefreshCookie(w http.ResponseWriter) {
+func clearRefreshCookieWithPolicy(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    "",
 		Path:     refreshCookiePath,
 		HttpOnly: true,
-		Secure:   false,
-		SameSite: http.SameSiteLaxMode,
+		Secure:   cookieSecure(),
+		SameSite: cookieSameSite(),
 		MaxAge:   -1,
-	})
+		Expires:  time.Unix(1, 0)},
+	)
 }
 
+// func setRefreshCookie(w http.ResponseWriter, tok string) {
+// 	http.SetCookie(w, &http.Cookie{
+// 		Name:     refreshCookieName,
+// 		Value:    tok,
+// 		Path:     refreshCookiePath,
+// 		HttpOnly: true,
+// 		Secure:   false, // false only for local http testing — flip true in production
+// 		SameSite: http.SameSiteLaxMode,
+// 		MaxAge:   int(refreshCookieMaxAge.Seconds()),
+// 	})
+// }
+
+// func clearRefreshCookie(w http.ResponseWriter) {
+// 	http.SetCookie(w, &http.Cookie{
+// 		Name:     refreshCookieName,
+// 		Value:    "",
+// 		Path:     refreshCookiePath,
+// 		HttpOnly: true,
+// 		Secure:   false,
+// 		SameSite: http.SameSiteLaxMode,
+// 		MaxAge:   -1,
+// 	})
+// }
+
 type authResponse struct {
-	Account     model.Account `json:"account"`
-	AccessToken string        `json:"access_token"`
-	TokenType   string        `json:"token_type"`
-	ExpiresAt   time.Time     `json:"expires_at"`
+	Account   model.Account `json:"account"`
+	ExpiresAt time.Time     `json:"expires_at"`
 }
 
 // issueAuthResponse mints an access token + refresh token for acc, sets the
@@ -68,14 +142,13 @@ func (h *Handler) issueAuthResponse(w http.ResponseWriter, r *http.Request, acc 
 		return err
 	}
 
-	setRefreshCookie(w, refreshToken)
+	setAccessCookie(w, accessToken, expiresAt)
+	setRefreshCookieWithPolicy(w, refreshToken)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(authResponse{
-		Account:     acc,
-		AccessToken: accessToken,
-		TokenType:   "Bearer",
-		ExpiresAt:   expiresAt,
+		Account:   acc,
+		ExpiresAt: expiresAt,
 	})
 	return nil
 }
@@ -151,7 +224,8 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 
 	newRefreshToken, accountID, err := h.refreshTokens.Rotate(r.Context(), cookie.Value)
 	if err != nil {
-		clearRefreshCookie(w)
+		clearAccessCookie(w)
+		clearRefreshCookieWithPolicy(w)
 		writeError(w, "session expired, please log in again", http.StatusUnauthorized)
 		return
 	}
@@ -170,13 +244,12 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setRefreshCookie(w, newRefreshToken)
+	setAccessCookie(w, accessToken, expiresAt)
+	setRefreshCookieWithPolicy(w, newRefreshToken)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(authResponse{
-		Account:     acc,
-		AccessToken: accessToken,
-		TokenType:   "Bearer",
-		ExpiresAt:   expiresAt,
+		Account:   acc,
+		ExpiresAt: expiresAt,
 	})
 }
 
@@ -187,7 +260,8 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 		// token still expires on its own.
 		_ = h.refreshTokens.Revoke(r.Context(), cookie.Value)
 	}
-	clearRefreshCookie(w)
+	clearAccessCookie(w)
+	clearRefreshCookieWithPolicy(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 

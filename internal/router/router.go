@@ -21,7 +21,9 @@ func Router(h *handler.Handler, tm *token.Manager) *http.ServeMux {
 	mux.HandleFunc("POST /auth/signup", h.Signup)
 	mux.HandleFunc("POST /auth/login", h.Login)
 	mux.HandleFunc("POST /auth/refresh", h.Refresh) // no auth middleware — this IS how you recover from an expired access token
-	mux.Handle("POST /auth/logout", auth(http.HandlerFunc(h.Logout)))
+	// Logout relies on the refresh cookie so it still clears/revokes a session
+	// after the short-lived access cookie has expired.
+	mux.HandleFunc("POST /auth/logout", h.Logout)
 	mux.Handle("GET /auth/me", auth(http.HandlerFunc(h.Me)))
 
 	return mux
