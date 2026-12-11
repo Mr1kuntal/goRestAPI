@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"syscall"
 	"time"
+	"github.com/Mr1kuntal/ratelimiter"
 )
 
 func errorhandle(err error){
@@ -65,7 +66,17 @@ func main() {
 	newmux := router.Router(newhandler, tm)
 
 
-	rl := middleware.NewRatelimiter(5,time.Second*10)
+	// rl := middleware.NewRatelimiter(5,time.Second*10)
+	rdb, err := database.Redisinit()
+	errorhandle(err)
+	fmt.Println("successfully connected to redis")
+	defer rdb.Close()
+
+	limiter,err := ratelimiter.NewRedisLimiter(rdb, ratelimiter.Config{
+		Capacity:        5,
+		RefillPerSecond: 0.1,
+	}, ratelimiter.WithKeyPrefix("crudAPI:ratelimit:"))	
+	errorhandle(err)
 
 	customHandler := middleware.Chain(
 		newmux,
@@ -73,7 +84,7 @@ func main() {
 		middleware.CORS,
 		middleware.RequestID,
 		middleware.Logging,
-		middleware.RateLimit(rl),
+		ratelimiter.Middleware(limiter, ratelimiter.ByIP),
 	)
 
 
